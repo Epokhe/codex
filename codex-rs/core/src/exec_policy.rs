@@ -850,9 +850,9 @@ async fn collect_policy_files(dir: impl AsRef<Path>) -> Result<Vec<PathBuf>, Exe
             })?
     {
         let path = entry.path();
-        let file_type = entry
-            .file_type()
+        let is_file_like = fs::metadata(&path)
             .await
+            .map(|metadata| metadata.is_file())
             .map_err(|source| ExecPolicyError::ReadDir {
                 dir: dir.to_path_buf(),
                 source,
@@ -862,7 +862,7 @@ async fn collect_policy_files(dir: impl AsRef<Path>) -> Result<Vec<PathBuf>, Exe
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext == RULE_EXTENSION)
-            && file_type.is_file()
+            && is_file_like
         {
             policy_paths.push(path);
         }

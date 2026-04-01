@@ -214,6 +214,41 @@ async fn collect_policy_files_returns_empty_when_dir_missing() {
 }
 
 #[tokio::test]
+#[cfg(unix)]
+async fn loads_symlinked_policy_file() {
+    let temp_dir = tempdir().expect("create temp dir");
+    let config_stack = config_stack_for_dot_codex_folder(temp_dir.path());
+    let policy_dir = temp_dir.path().join(RULES_DIR_NAME);
+    fs::create_dir_all(&policy_dir).expect("create policy dir");
+    let real_policy_path = temp_dir.path().join("real.rules");
+    fs::write(
+        &real_policy_path,
+        r#"prefix_rule(pattern=["rm"], decision="forbidden")"#,
+    )
+    .expect("write real policy file");
+    std::os::unix::fs::symlink(&real_policy_path, policy_dir.join("symlink.rules"))
+        .expect("create policy symlink");
+
+    let policy = load_exec_policy(&config_stack)
+        .await
+        .expect("policy result");
+    let command = [vec!["rm".to_string()]];
+
+    assert_eq!(
+        Evaluation {
+            decision: Decision::Forbidden,
+            matched_rules: vec![RuleMatch::PrefixRuleMatch {
+                matched_prefix: vec!["rm".to_string()],
+                decision: Decision::Forbidden,
+                resolved_program: None,
+                justification: None,
+            }],
+        },
+        policy.check_multiple(command.iter(), &|_| Decision::Allow)
+    );
+}
+
+#[tokio::test]
 async fn format_exec_policy_error_with_source_renders_range() {
     let temp_dir = tempdir().expect("create temp dir");
     let config_stack = config_stack_for_dot_codex_folder(temp_dir.path());
